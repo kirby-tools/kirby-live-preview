@@ -1,16 +1,9 @@
 <script setup lang="ts">
-import type { PropType } from "vue";
-import type { DevicePreset, PreviewFieldLabels } from "../../types";
-import {
-  help as helpProp,
-  id as idProp,
-  name as nameProp,
-} from "kirbyuse/props";
-import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from "vue";
-import {
-  DEVICE_VIEWPORT_WIDTHS,
-  getDeviceFrameStyles,
-} from "../../utils/device";
+import type { PropType } from 'vue'
+import type { DevicePreset, PreviewFieldLabels } from '../../types'
+import { help as helpProp, id as idProp, name as nameProp } from 'kirbyuse/props'
+import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue'
+import { DEVICE_VIEWPORT_WIDTHS, getDeviceFrameStyles } from '../../utils/device'
 
 const props = defineProps({
   ...helpProp,
@@ -32,77 +25,70 @@ const props = defineProps({
   isRendering: Boolean,
   showTransition: Boolean,
   hasError: Boolean,
-});
+})
 
 const emit = defineEmits<{
-  (event: "open"): void;
-  (event: "restart"): void;
-  (event: "retry"): void;
-}>();
+  (event: 'open'): void
+  (event: 'restart'): void
+  (event: 'retry'): void
+}>()
 
 const DEVICE_ICONS: Record<DevicePreset, string> = {
-  mobile: "mobile",
-  tablet: "tablet",
-  desktop: "display",
-};
-const DEVICE_PRESETS = Object.keys(DEVICE_VIEWPORT_WIDTHS) as DevicePreset[];
+  mobile: 'mobile',
+  tablet: 'tablet',
+  desktop: 'display',
+}
+const DEVICE_PRESETS = Object.keys(DEVICE_VIEWPORT_WIDTHS) as DevicePreset[]
 
-const devicePreview = ref(props.devicePreview);
-const containerSize = ref({ width: 0, height: 0 });
+const devicePreview = ref(props.devicePreview)
+const containerSize = ref({ width: 0, height: 0 })
 
-const container = useTemplateRef("container");
-const iframe = useTemplateRef("iframe");
-const transitionIframe = useTemplateRef("transitionIframe");
+const container = useTemplateRef('container')
+const iframe = useTemplateRef('iframe')
+const transitionIframe = useTemplateRef('transitionIframe')
 
 const deviceWidth = computed(
   () => devicePreview.value && DEVICE_VIEWPORT_WIDTHS[devicePreview.value],
-);
+)
 const isInsetDevicePreview = computed(
   () => !!deviceWidth.value && deviceWidth.value < containerSize.value.width,
-);
+)
 const frameStyles = computed(() =>
   deviceWidth.value
     ? getDeviceFrameStyles(deviceWidth.value, containerSize.value)
-    : { width: "100%", height: "100%", transform: "none" },
-);
+    : { width: '100%', height: '100%', transform: 'none' },
+)
 
-let resizeObserver: ResizeObserver | undefined;
+let resizeObserver: ResizeObserver | undefined
 
 onMounted(() => {
   resizeObserver = new ResizeObserver(() => {
-    if (!container.value) return;
+    if (!container.value) return
     containerSize.value = {
       width: container.value.clientWidth,
       height: container.value.clientHeight,
-    };
-  });
-  resizeObserver.observe(container.value!);
-});
+    }
+  })
+  resizeObserver.observe(container.value!)
+})
 
 onBeforeUnmount(() => {
-  resizeObserver?.disconnect();
-});
+  resizeObserver?.disconnect()
+})
 
-defineExpose({ iframe, transitionIframe });
+defineExpose({ iframe, transitionIframe })
 
 function setDevicePreview(device: DevicePreset) {
-  devicePreview.value = device === devicePreview.value ? undefined : device;
+  devicePreview.value = device === devicePreview.value ? undefined : device
 }
 
 function uppercaseFirst(value: string) {
-  return value.charAt(0).toUpperCase() + value.slice(1);
+  return value.charAt(0).toUpperCase() + value.slice(1)
 }
 </script>
 
 <template>
-  <k-field
-    :id="id"
-    :help="help"
-    :input="false"
-    :label="label"
-    :name="name"
-    type="preview"
-  >
+  <k-field :id="id" :help="help" :input="false" :label="label" :name="name" type="preview">
     <template #options>
       <div class="klp-flex klp-items-center klp-gap-2">
         <slot name="options" />
@@ -156,8 +142,7 @@ function uppercaseFirst(value: string) {
         devicePreview && 'klp-relative klp-overflow-visible',
       ]"
       :style="{
-        '--preview-color-border':
-          'light-dark(var(--color-gray-400),var(--color-border))',
+        '--preview-color-border': 'light-dark(var(--color-gray-400),var(--color-border))',
         aspectRatio,
         height: aspectRatio ? 'auto' : containerHeight,
         maxWidth: '100%',
@@ -184,8 +169,7 @@ function uppercaseFirst(value: string) {
           :src="src"
           class="klp-rounded-[var(--input-rounded)] klp-bg-[var(--input-color-back)]"
           :class="[
-            (showTransition || hasError) &&
-              'klp-pointer-events-none klp-opacity-0',
+            (showTransition || hasError) && 'klp-pointer-events-none klp-opacity-0',
             !showTransition &&
               !hasError &&
               isInsetDevicePreview &&

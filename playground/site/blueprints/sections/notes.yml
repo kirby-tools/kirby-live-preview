@@ -5,7 +5,7 @@
 type: pages
 label: Notes
 parent: kirby.page("notes")
-info: "{{ page.published }}"
+info: '{{ page.published }}'
 template: note
 empty: No notes yet
 sortBy: date desc

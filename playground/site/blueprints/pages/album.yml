@@ -18,7 +18,7 @@ columns:
           cover: fields/cover
           headline:
             type: text
-            placeholder: "{{ page.title }}"
+            placeholder: '{{ page.title }}'
             help: Leave empty to use the title as headline
           subheadline:
             type: text
@@ -29,7 +29,7 @@ columns:
         type: files
         layout: cards
         template: image
-        info: "{{ file.dimensions }}"
+        info: '{{ file.dimensions }}'
         image:
           ratio: 5/4
           cover: true

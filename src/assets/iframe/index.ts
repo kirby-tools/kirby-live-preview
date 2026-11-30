@@ -1,51 +1,46 @@
 // Passes link clicks to the parent window.
-document.addEventListener("click", (event) => {
-  const link =
-    event.target instanceof Element ? event.target.closest("a") : null;
+document.addEventListener('click', (event) => {
+  const link = event.target instanceof Element ? event.target.closest('a') : null
 
   if (link?.href) {
-    const href = link.getAttribute("href");
+    const href = link.getAttribute('href')
 
     // The injected `<base>` would resolve `#team` to the site's home page, so the hash is set on the preview's own document.
     // A site script that handles the link itself, like a tab or an accordion, keeps it.
-    if (href?.startsWith("#")) {
+    if (href?.startsWith('#')) {
       if (event.defaultPrevented) {
-        return;
+        return
       }
 
-      event.preventDefault();
-      window.location.hash = href;
-      return;
+      event.preventDefault()
+      window.location.hash = href
+      return
     }
 
     if (link.dataset.previewIgnore !== undefined || window.parent === window) {
-      return;
+      return
     }
 
-    event.preventDefault();
+    event.preventDefault()
     window.parent.postMessage(
       {
-        type: "link",
+        type: 'link',
         href: link.href,
       },
-      "*",
-    );
+      '*',
+    )
   }
-});
+})
 
 // Passes Cmd/Ctrl+S to the parent window.
-document.addEventListener("keydown", (event) => {
-  if (
-    window.parent !== window &&
-    event.key === "s" &&
-    (event.metaKey || event.ctrlKey)
-  ) {
-    event.preventDefault();
+document.addEventListener('keydown', (event) => {
+  if (window.parent !== window && event.key === 's' && (event.metaKey || event.ctrlKey)) {
+    event.preventDefault()
     window.parent.postMessage(
       {
-        type: "save",
+        type: 'save',
       },
-      "*",
-    );
+      '*',
+    )
   }
-});
+})

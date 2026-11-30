@@ -1,31 +1,23 @@
 <script setup lang="ts">
-import type { PropType } from "vue";
-import type { PreviewFieldLabels } from "../types";
-import { licenseProps } from "@kirby-tools/licensing";
-import { LicensingButtonGroup } from "@kirby-tools/licensing/components";
-import { debounce } from "es-toolkit";
-import { useContent, useHelpers, usePanel, usePanelEvent } from "kirbyuse";
+import type { PropType } from 'vue'
+import type { PreviewFieldLabels } from '../types'
+import { licenseProps } from '@kirby-tools/licensing'
+import { LicensingButtonGroup } from '@kirby-tools/licensing/components'
+import { debounce } from 'es-toolkit'
+import { useContent, useHelpers, usePanel, usePanelEvent } from 'kirbyuse'
 import {
   disabled as disabledProp,
   help as helpProp,
   id as idProp,
   name as nameProp,
-} from "kirbyuse/props";
-import {
-  computed,
-  nextTick,
-  onBeforeUnmount,
-  onMounted,
-  ref,
-  useTemplateRef,
-  watch,
-} from "vue";
-import { coalesce } from "../utils/coalesce";
-import { resolvePreviewLink } from "../utils/link";
-import FieldBody from "./Ui/FieldBody.vue";
+} from 'kirbyuse/props'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
+import { coalesce } from '../utils/coalesce'
+import { resolvePreviewLink } from '../utils/link'
+import FieldBody from './Ui/FieldBody.vue'
 
 interface RenderOptions {
-  persistScrollPosition?: boolean;
+  persistScrollPosition?: boolean
 }
 
 const props = defineProps({
@@ -48,29 +40,29 @@ const props = defineProps({
   },
   aspectRatio: String,
   ...licenseProps,
-});
+})
 
-const panel = usePanel();
-const helpers = useHelpers();
-const { contentChanges } = useContent();
+const panel = usePanel()
+const helpers = useHelpers()
+const { contentChanges } = useContent()
 
-const hasLicenseButtons = !__PLAYGROUND__;
+const hasLicenseButtons = !__PLAYGROUND__
 const labels: PreviewFieldLabels = {
-  open: panel.t("open"),
-  renderError: panel.t("johannschopplich.preview.error.render"),
-  restart: panel.t("johannschopplich.preview.restart"),
-};
+  open: panel.t('open'),
+  renderError: panel.t('johannschopplich.preview.error.render'),
+  restart: panel.t('johannschopplich.preview.restart'),
+}
 
-const body = useTemplateRef("body");
-const isRendering = ref(false);
-const showTransition = ref(false);
-const hasError = ref(false);
-const blobUrl = ref<string>();
-const transitionBlobUrl = ref<string>();
+const body = useTemplateRef('body')
+const isRendering = ref(false)
+const showTransition = ref(false)
+const hasError = ref(false)
+const blobUrl = ref<string>()
+const transitionBlobUrl = ref<string>()
 
-const isTopbarVisible = ref(true);
-const topbarHeight = ref(32);
-const headerHeight = ref(65);
+const isTopbarVisible = ref(true)
+const topbarHeight = ref(32)
+const headerHeight = ref(65)
 
 const containerHeight = computed(
   () =>
@@ -79,147 +71,141 @@ const containerHeight = computed(
         ? // Subtract the topbar's bottom margin.
           `calc(${topbarHeight.value}px + 5.75rem)`
         : // Sticky columns have applied `top: calc(var(--header-sticky-offset) + 2vh)`.
-          "2vh"
+          '2vh'
     } - ${headerHeight.value}px - 2.75rem`,
-);
+)
 
-const renderPreviewSerially = coalesce(renderPreview);
-const debouncedRenderPreview = debounce(
-  renderPreviewSerially,
-  props.updateInterval || 500,
-);
-let lastRenderedContent: string | undefined;
-let topbarObserver: IntersectionObserver | undefined;
-const eventsController = new AbortController();
+const renderPreviewSerially = coalesce(renderPreview)
+const debouncedRenderPreview = debounce(renderPreviewSerially, props.updateInterval || 500)
+let lastRenderedContent: string | undefined
+let topbarObserver: IntersectionObserver | undefined
+const eventsController = new AbortController()
 
 watch(contentChanges, (newValue) => {
-  if (
-    props.updateInterval !== false &&
-    JSON.stringify(newValue) !== lastRenderedContent
-  ) {
-    debouncedRenderPreview(newValue);
+  if (props.updateInterval !== false && JSON.stringify(newValue) !== lastRenderedContent) {
+    debouncedRenderPreview(newValue)
   }
-});
+})
 
 watch(
   // Will be `null` in single-language setups.
   () => panel.language.code,
   () => {
-    renderUnsavedContent();
+    renderUnsavedContent()
   },
-);
+)
 
-usePanelEvent("page.changeTitle", renderUnsavedContent);
-usePanelEvent("site.changeTitle", renderUnsavedContent);
-usePanelEvent("file.sort", renderUnsavedContent);
-usePanelEvent("model.update", renderUnsavedContent);
+usePanelEvent('page.changeTitle', renderUnsavedContent)
+usePanelEvent('site.changeTitle', renderUnsavedContent)
+usePanelEvent('file.sort', renderUnsavedContent)
+usePanelEvent('model.update', renderUnsavedContent)
 
 onMounted(() => {
-  renderUnsavedContent();
+  renderUnsavedContent()
 
-  const topbar = document.querySelector<HTMLElement>(".k-topbar");
-  const header = document.querySelector<HTMLElement>(".k-header");
+  const topbar = document.querySelector<HTMLElement>('.k-topbar')
+  const header = document.querySelector<HTMLElement>('.k-header')
 
   if (!props.aspectRatio && topbar && header) {
-    topbarHeight.value = topbar.offsetHeight;
-    headerHeight.value = header.offsetHeight;
+    topbarHeight.value = topbar.offsetHeight
+    headerHeight.value = header.offsetHeight
 
     topbarObserver = new IntersectionObserver(
       ([entry]) => {
-        if (!entry) return;
-        isTopbarVisible.value = entry.isIntersecting;
+        if (!entry) return
+        isTopbarVisible.value = entry.isIntersecting
         if (entry.isIntersecting) {
-          topbarHeight.value = (entry.target as HTMLElement).offsetHeight;
+          topbarHeight.value = (entry.target as HTMLElement).offsetHeight
         }
       },
       {
         threshold: [0],
-        rootMargin: "64px 0px 0px 0px",
+        rootMargin: '64px 0px 0px 0px',
       },
-    );
+    )
 
-    topbarObserver.observe(topbar);
+    topbarObserver.observe(topbar)
   }
 
-  window.addEventListener("message", handleMessage, {
+  window.addEventListener('message', handleMessage, {
     signal: eventsController.signal,
-  });
-});
+  })
+})
 
 onBeforeUnmount(() => {
-  eventsController.abort();
-  debouncedRenderPreview.cancel();
-  topbarObserver?.disconnect();
+  eventsController.abort()
+  debouncedRenderPreview.cancel()
+  topbarObserver?.disconnect()
 
   if (blobUrl.value) {
-    URL.revokeObjectURL(blobUrl.value);
+    URL.revokeObjectURL(blobUrl.value)
   }
-});
+})
 
 function renderUnsavedContent(options?: RenderOptions) {
-  debouncedRenderPreview.cancel();
-  renderPreviewSerially(contentChanges.value, options);
+  debouncedRenderPreview.cancel()
+  renderPreviewSerially(contentChanges.value, options)
 }
 
 function openPreviewInTab() {
-  if (!blobUrl.value) return;
-  window.open(new URL(blobUrl.value), "_blank");
+  if (!blobUrl.value) return
+  window.open(new URL(blobUrl.value), '_blank')
 }
 
 async function renderPreview(
   content: Record<string, unknown>,
   { persistScrollPosition = true }: RenderOptions = {},
 ) {
-  isRendering.value = true;
+  isRendering.value = true
 
-  let scrollPosition = 0;
+  let scrollPosition = 0
 
   if (body.value?.iframe) {
-    scrollPosition = body.value.iframe.contentWindow?.scrollY ?? 0;
-    body.value.transitionIframe?.contentWindow?.scrollTo(0, scrollPosition);
+    scrollPosition = body.value.iframe.contentWindow?.scrollY ?? 0
+    body.value.transitionIframe?.contentWindow?.scrollTo(0, scrollPosition)
   }
 
-  showTransition.value = true;
+  showTransition.value = true
 
   try {
     const { data: html } = await panel.api.post<{ data: string }>(
       `${props.endpoints.field}/render`,
       { content },
-    );
+    )
 
-    const lastBlobUrl = blobUrl.value;
-    const blob = new Blob([html], { type: "text/html" });
-    blobUrl.value = URL.createObjectURL(blob);
+    const lastBlobUrl = blobUrl.value
+    const blob = new Blob([html], { type: 'text/html' })
+    blobUrl.value = URL.createObjectURL(blob)
 
-    await nextTick();
-    const iframe = body.value!.iframe!;
+    await nextTick()
+    const iframe = body.value!.iframe!
     await new Promise<void>((resolve) => {
       iframe.addEventListener(
-        "load",
+        'load',
         () => {
           if (scrollPosition && persistScrollPosition) {
-            iframe.contentWindow?.scrollTo(0, scrollPosition);
+            iframe.contentWindow?.scrollTo(0, scrollPosition)
           }
-          resolve();
+          resolve()
         },
         { once: true },
-      );
-    });
+      )
+    })
 
-    showTransition.value = false;
-    hasError.value = false;
-    transitionBlobUrl.value = blobUrl.value;
-    lastRenderedContent = JSON.stringify(content);
+    showTransition.value = false
+    hasError.value = false
+    transitionBlobUrl.value = blobUrl.value
+    lastRenderedContent = JSON.stringify(content)
 
     if (lastBlobUrl) {
-      URL.revokeObjectURL(lastBlobUrl);
+      URL.revokeObjectURL(lastBlobUrl)
     }
   } catch (error) {
-    console.error(error);
-    hasError.value = true;
-    showTransition.value = false;
+    console.error(error)
+    hasError.value = true
+    showTransition.value = false
   } finally {
-    isRendering.value = false;
+    isRendering.value = false
   }
 }
 
@@ -229,48 +215,48 @@ async function handleMessage({ data, source }: MessageEvent) {
     source !== body.value?.iframe?.contentWindow &&
     source !== body.value?.transitionIframe?.contentWindow
   ) {
-    return;
+    return
   }
 
-  if (data.type === "save") {
-    panel.events.emit(`${panel.context}.save`);
-    return;
+  if (data.type === 'save') {
+    panel.events.emit(`${panel.context}.save`)
+    return
   }
 
-  if (data.type === "link") {
+  if (data.type === 'link') {
     if (!URL.canParse(data.href) || helpers.url.hasDangerousScheme(data.href)) {
-      return;
+      return
     }
 
     const target = resolvePreviewLink(new URL(data.href), {
       origin: window.location.origin,
       siteUrl: panel.urls.site,
       locales: panel.languages.map((language) => language.code),
-    });
+    })
 
-    if (target.type === "external") {
-      window.open(data.href, "_blank", "noopener");
-      return;
+    if (target.type === 'external') {
+      window.open(data.href, '_blank', 'noopener')
+      return
     }
 
-    if (target.type === "none") {
-      return;
+    if (target.type === 'none') {
+      return
     }
 
-    if (target.type === "preview") {
-      (source as Window).location.href = data.href;
-      return;
+    if (target.type === 'preview') {
+      ;(source as Window).location.href = data.href
+      return
     }
 
     // Custom implementation of `panel.open` to avoid error notifications.
     try {
-      panel.isLoading = true;
-      const state = await panel.get(target.path);
-      panel.set(state);
+      panel.isLoading = true
+      const state = await panel.get(target.path)
+      panel.set(state)
     } catch (error) {
-      console.error(error);
+      console.error(error)
     } finally {
-      panel.isLoading = false;
+      panel.isLoading = false
     }
   }
 }
