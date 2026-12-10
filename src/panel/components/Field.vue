@@ -286,6 +286,7 @@ async function handleMessage({ data, source }: MessageEvent) {
         :dialog="licenseDialog"
         :license-status="licenseStatus"
         pricing-url="https://kirby.tools/live-preview/buy"
+        variant="filled"
       />
     </template>
   </FieldBody>
