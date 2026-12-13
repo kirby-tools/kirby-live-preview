@@ -20,10 +20,15 @@ const props = defineProps({
   aspectRatio: String,
   devicePreview: String as PropType<DevicePreset>,
   containerHeight: String,
-  src: String,
-  transitionSrc: String,
+  frameUrls: {
+    type: Array as PropType<(string | undefined)[]>,
+    default: () => [],
+  },
+  activeFrameIndex: {
+    type: Number,
+    default: 0,
+  },
   isRendering: Boolean,
-  showTransition: Boolean,
   hasError: Boolean,
 })
 
@@ -44,9 +49,9 @@ const devicePreview = ref(props.devicePreview)
 const containerSize = ref({ width: 0, height: 0 })
 
 const container = useTemplateRef('container')
-const iframe = useTemplateRef('iframe')
-const transitionIframe = useTemplateRef('transitionIframe')
+const iframes: (HTMLIFrameElement | null)[] = []
 
+const activeSrc = computed(() => props.frameUrls[props.activeFrameIndex])
 const deviceWidth = computed(
   () => devicePreview.value && DEVICE_VIEWPORT_WIDTHS[devicePreview.value],
 )
@@ -76,7 +81,7 @@ onBeforeUnmount(() => {
   resizeObserver?.disconnect()
 })
 
-defineExpose({ iframe, transitionIframe })
+defineExpose({ iframes })
 
 function setDevicePreview(device: DevicePreset) {
   devicePreview.value = device === devicePreview.value ? undefined : device
@@ -114,7 +119,7 @@ function uppercaseFirst(value: string) {
           size="xs"
           icon="open"
           :title="labels.open"
-          :disabled="!src && !$slots.default"
+          :disabled="!activeSrc && !$slots.default"
           @click="emit('open')"
         />
         <k-button
@@ -132,11 +137,11 @@ function uppercaseFirst(value: string) {
       class="klp-grid klp-min-h-[55dvh] klp-rounded-[var(--input-rounded)]"
       :class="[
         isRendering && 'klp-pointer-events-none',
-        (transitionSrc || $slots.default) &&
+        (activeSrc || $slots.default) &&
           !hasError &&
           !isInsetDevicePreview &&
           'klp-[box-shadow:var(--shadow-md)]',
-        (!(transitionSrc || $slots.default) || hasError) &&
+        (!(activeSrc || $slots.default) || hasError) &&
           'klp-border klp-border-dashed klp-border-[var(--preview-color-border)]',
         // Allow for the overflow shadow of an inset device preview.
         devicePreview && 'klp-relative klp-overflow-visible',
@@ -149,28 +154,15 @@ function uppercaseFirst(value: string) {
       }"
       data-theme="passive"
     >
-      <template v-if="src">
+      <template v-for="(src, index) in frameUrls" :key="index">
         <iframe
-          v-if="transitionSrc"
-          ref="transitionIframe"
-          :src="transitionSrc"
-          class="klp-rounded-[var(--input-rounded)] klp-bg-[var(--input-color-back)]"
-          :class="[
-            hasError && 'klp-pointer-events-none klp-opacity-0',
-            showTransition &&
-              !hasError &&
-              isInsetDevicePreview &&
-              'klp-[box-shadow:var(--shadow-md)]',
-          ]"
-          :style="{ gridArea: '1 / 1 / 2 / 2', ...frameStyles }"
-        />
-        <iframe
-          ref="iframe"
+          v-if="src"
+          :ref="(element) => (iframes[index] = element as HTMLIFrameElement | null)"
           :src="src"
           class="klp-rounded-[var(--input-rounded)] klp-bg-[var(--input-color-back)]"
           :class="[
-            (showTransition || hasError) && 'klp-pointer-events-none klp-opacity-0',
-            !showTransition &&
+            (index !== activeFrameIndex || hasError) && 'klp-pointer-events-none klp-opacity-0',
+            index === activeFrameIndex &&
               !hasError &&
               isInsetDevicePreview &&
               'klp-[box-shadow:var(--shadow-md)]',
@@ -179,7 +171,7 @@ function uppercaseFirst(value: string) {
         />
       </template>
       <div
-        v-else-if="$slots.default"
+        v-if="!frameUrls.some(Boolean) && $slots.default"
         class="klp-overflow-y-auto klp-rounded-[var(--input-rounded)] klp-bg-[var(--input-color-back)]"
         :class="[isInsetDevicePreview && 'klp-[box-shadow:var(--shadow-md)]']"
         :style="{ gridArea: '1 / 1 / 2 / 2', ...frameStyles }"

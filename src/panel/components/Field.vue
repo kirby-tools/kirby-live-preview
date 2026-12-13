@@ -53,12 +53,12 @@ const labels: PreviewFieldLabels = {
   restart: panel.t('johannschopplich.preview.restart'),
 }
 
-const body = useTemplateRef('body')
+const body = useTemplateRef<InstanceType<typeof FieldBody>>('body')
 const isRendering = ref(false)
-const showTransition = ref(false)
 const hasError = ref(false)
-const blobUrl = ref<string>()
-const transitionBlobUrl = ref<string>()
+// The visible frame stays until the hidden one has loaded the next render.
+const frameUrls = ref<(string | undefined)[]>([undefined, undefined])
+const activeFrameIndex = ref(0)
 
 const isTopbarVisible = ref(true)
 const topbarHeight = ref(32)
@@ -137,8 +137,8 @@ onBeforeUnmount(() => {
   debouncedRenderPreview.cancel()
   topbarObserver?.disconnect()
 
-  if (blobUrl.value) {
-    URL.revokeObjectURL(blobUrl.value)
+  for (const url of frameUrls.value) {
+    if (url) URL.revokeObjectURL(url)
   }
 })
 
@@ -148,8 +148,9 @@ function renderUnsavedContent(options?: RenderOptions) {
 }
 
 function openPreviewInTab() {
-  if (!blobUrl.value) return
-  window.open(new URL(blobUrl.value), '_blank')
+  const url = frameUrls.value[activeFrameIndex.value]
+  if (!url) return
+  window.open(new URL(url), '_blank')
 }
 
 async function renderPreview(
@@ -158,52 +159,48 @@ async function renderPreview(
 ) {
   isRendering.value = true
 
-  let scrollPosition = 0
-
-  if (body.value?.iframe) {
-    scrollPosition = body.value.iframe.contentWindow?.scrollY ?? 0
-    body.value.transitionIframe?.contentWindow?.scrollTo(0, scrollPosition)
-  }
-
-  showTransition.value = true
-
   try {
     const { data: html } = await panel.api.post<{ data: string }>(
       `${props.endpoints.field}/render`,
       { content },
     )
 
-    const lastBlobUrl = blobUrl.value
-    const blob = new Blob([html], { type: 'text/html' })
-    blobUrl.value = URL.createObjectURL(blob)
+    const current = activeFrameIndex.value
+    const next = current === 0 ? 1 : 0
+    const currentUrl = frameUrls.value[current]
+    // Left behind by a render that failed before its frame was shown.
+    const abandonedUrl = frameUrls.value[next]
+    frameUrls.value[next] = URL.createObjectURL(new Blob([html], { type: 'text/html' }))
+
+    if (abandonedUrl) {
+      URL.revokeObjectURL(abandonedUrl)
+    }
 
     await nextTick()
-    const iframe = body.value!.iframe!
+    const iframe = body.value!.iframes[next]!
     await new Promise<void>((resolve) => {
-      iframe.addEventListener(
-        'load',
-        () => {
-          if (scrollPosition && persistScrollPosition) {
-            iframe.contentWindow?.scrollTo(0, scrollPosition)
-          }
-          resolve()
-        },
-        { once: true },
-      )
+      iframe.addEventListener('load', () => resolve(), { once: true })
     })
 
-    showTransition.value = false
+    const scrollPosition = body.value?.iframes[current]?.contentWindow?.scrollY
+
+    if (scrollPosition && persistScrollPosition) {
+      iframe.contentWindow?.scrollTo(0, scrollPosition)
+    }
+
+    activeFrameIndex.value = next
     hasError.value = false
-    transitionBlobUrl.value = blobUrl.value
     lastRenderedContent = JSON.stringify(content)
 
-    if (lastBlobUrl) {
-      URL.revokeObjectURL(lastBlobUrl)
+    // Without a source, the previous frame leaves the DOM along with its document.
+    frameUrls.value[current] = undefined
+
+    if (currentUrl) {
+      URL.revokeObjectURL(currentUrl)
     }
   } catch (error) {
     console.error(error)
     hasError.value = true
-    showTransition.value = false
   } finally {
     isRendering.value = false
   }
@@ -211,10 +208,7 @@ async function renderPreview(
 
 async function handleMessage({ data, source }: MessageEvent) {
   // Only the preview frames may save or navigate the Panel.
-  if (
-    source !== body.value?.iframe?.contentWindow &&
-    source !== body.value?.transitionIframe?.contentWindow
-  ) {
+  if (!source || !body.value?.iframes.some((iframe) => iframe?.contentWindow === source)) {
     return
   }
 
@@ -272,10 +266,9 @@ async function handleMessage({ data, source }: MessageEvent) {
     :labels="labels"
     :aspect-ratio="aspectRatio"
     :container-height="containerHeight"
-    :src="blobUrl"
-    :transition-src="transitionBlobUrl"
+    :frame-urls="frameUrls"
+    :active-frame-index="activeFrameIndex"
     :is-rendering="isRendering"
-    :show-transition="showTransition"
     :has-error="hasError"
     @open="openPreviewInTab()"
     @restart="renderUnsavedContent()"
