@@ -7,7 +7,6 @@ namespace JohannSchopplich\LivePreview;
 use Kirby\Cms\App;
 use Kirby\Cms\ModelWithContent;
 use Kirby\Cms\Page;
-use Kirby\Cms\Pages;
 use Kirby\Cms\Site;
 use Kirby\Content\MemoryStorage;
 use Kirby\Exception\InvalidArgumentException;
@@ -15,13 +14,11 @@ use Kirby\Exception\NotFoundException;
 use Kirby\Form\Form;
 use Kirby\Plugin\Plugin;
 use Kirby\Toolkit\Dom;
-use Kirby\Toolkit\LazyValue;
 
 final class LivePreview
 {
     private readonly App $kirby;
     private readonly Plugin $plugin;
-    private readonly array $content;
 
     /**
      * @param $model The model the posted content belongs to
@@ -43,19 +40,24 @@ final class LivePreview
 
     public function render(array $content = [], bool $interactable = true): string
     {
-        $this->content = $content;
-
         // The posted content belongs to the edited model, so any other page renders as saved.
         $isEditedPage = $this->model instanceof Page && $this->model->is($this->page);
-        $previewPage = $this->createPreviewModel($this->page, $isEditedPage ? $content : []);
+        $previewPage = $this->createPreviewModel(
+            $this->page,
+            $isEditedPage ? $content : [],
+            // The page and its controller read the unsaved site content.
+            $this->model instanceof Site
+                ? ['site' => $this->createPreviewModel($this->kirby->site(), $content)]
+                : []
+        );
         $html = $this->renderTemplate($previewPage);
 
         return $this->processHtml($html, $interactable);
     }
 
-    private function createPreviewModel(ModelWithContent $model, array $content): Site|Page
+    private function createPreviewModel(ModelWithContent $model, array $content, array $props = []): Site|Page
     {
-        $model = $model->clone();
+        $model = $model->clone($props);
 
         $values = Form::for($model, $this->kirby->languageCode())
             ->submit(input: $content)
@@ -97,8 +99,7 @@ final class LivePreview
             throw new NotFoundException(key: 'template.default.notFound');
         }
 
-        // Stands in for Kirby's `$page->controller()` call, which cannot inject unsaved site content.
-        $this->kirby->data = $this->resolveTemplateData($page, 'html');
+        $this->kirby->data = $page->controller(contentType: 'html');
 
         // Mirrors Kirby's native rendering pipeline, so hooks fire for the preview as well.
         $this->kirby->data = $this->kirby->apply('page.render:before', [
@@ -115,53 +116,6 @@ final class LivePreview
             'html'        => $html,
             'page'        => $page
         ], 'html');
-    }
-
-    /**
-     * Resolves the template data for the given page.
-     *
-     * Modified version of Kirby's `Page::controller()` that injects unsaved
-     * content into the `site` model for site-level previews.
-     */
-    private function resolveTemplateData(Page $page, string $contentType = 'html'): array
-    {
-        $site = $this->model instanceof Site
-            ? $this->createPreviewModel($this->kirby->site(), $this->content)
-            : $this->kirby->site();
-
-        $data = [
-            'kirby' => $this->kirby,
-            'site'  => $site,
-            'pages' => new LazyValue(fn () => $site->children()),
-            'page'  => new LazyValue(fn () => $site->visit($page))
-        ];
-
-        $controllerData = $this->kirby->controller(
-            $page->template()->name(),
-            $data,
-            $contentType
-        );
-
-        if ($controllerData !== []) {
-            $classes = [
-                'kirby' => App::class,
-                'site'  => Site::class,
-                'pages' => Pages::class,
-                'page'  => Page::class
-            ];
-
-            foreach ($controllerData as $key => $value) {
-                $data[$key] = match (true) {
-                    array_key_exists($key, $classes) === false => $value,
-                    $value instanceof $classes[$key] => $value,
-                    default => throw new InvalidArgumentException('The returned variable "' . $key . '" from the controller "' . $page->template()->name() . '" is not of the required type "' . $classes[$key] . '"')
-                };
-            }
-        }
-
-        $data = LazyValue::unwrap($data);
-
-        return $data;
     }
 
     /**

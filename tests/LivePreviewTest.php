@@ -74,6 +74,18 @@ final class LivePreviewTest extends TestCase
     }
 
     #[Test]
+    public function render_shows_the_unsaved_site_content_through_page_site(): void
+    {
+        $app = $this->bootApp([
+            'site' => ['children' => [['slug' => 'about', 'template' => 'page-site']]]
+        ]);
+
+        $html = (new LivePreview(page: $app->page('about'), model: $app->site()))->render(['title' => 'Unsaved Site']);
+
+        $this->assertStringContainsString('<h1>Unsaved Site</h1>', $html);
+    }
+
+    #[Test]
     public function render_adds_the_base_url_and_the_iframe_script(): void
     {
         $app = $this->bootApp();
