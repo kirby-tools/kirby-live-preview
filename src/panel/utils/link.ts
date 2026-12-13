@@ -1,4 +1,4 @@
-import { joinURL } from 'ufo'
+import { joinURL } from 'utilful'
 
 export type PreviewLinkTarget =
   | { type: 'external' }
