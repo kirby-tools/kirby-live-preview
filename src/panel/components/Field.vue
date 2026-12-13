@@ -182,9 +182,11 @@ async function renderPreview(
       iframe.addEventListener('load', () => resolve(), { once: true })
     })
 
-    const scrollPosition = body.value?.iframes[current]?.contentWindow?.scrollY
+    const scrollPosition = persistScrollPosition
+      ? readScrollPosition(body.value?.iframes[current])
+      : undefined
 
-    if (scrollPosition && persistScrollPosition) {
+    if (scrollPosition) {
       iframe.contentWindow?.scrollTo(0, scrollPosition)
     }
 
@@ -203,6 +205,15 @@ async function renderPreview(
     hasError.value = true
   } finally {
     isRendering.value = false
+  }
+}
+
+function readScrollPosition(iframe: HTMLIFrameElement | null | undefined) {
+  try {
+    return iframe?.contentWindow?.scrollY
+  } catch {
+    // The frame followed a link off the Panel's origin.
+    return undefined
   }
 }
 
