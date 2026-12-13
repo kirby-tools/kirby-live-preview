@@ -79,7 +79,7 @@ const renderPreviewSerially = coalesce(renderPreview)
 const debouncedRenderPreview = debounce(renderPreviewSerially, props.updateInterval || 500)
 let lastRenderedContent: string | undefined
 let topbarObserver: IntersectionObserver | undefined
-const eventsController = new AbortController()
+const unmountController = new AbortController()
 
 watch(contentChanges, (newValue) => {
   if (props.updateInterval !== false && JSON.stringify(newValue) !== lastRenderedContent) {
@@ -128,12 +128,12 @@ onMounted(() => {
   }
 
   window.addEventListener('message', handleMessage, {
-    signal: eventsController.signal,
+    signal: unmountController.signal,
   })
 })
 
 onBeforeUnmount(() => {
-  eventsController.abort()
+  unmountController.abort()
   debouncedRenderPreview.cancel()
   topbarObserver?.disconnect()
 
@@ -165,6 +165,9 @@ async function renderPreview(
       { content },
     )
 
+    // Unmounted in the meantime, so no frame is left to show the render.
+    if (unmountController.signal.aborted) return
+
     const current = activeFrameIndex.value
     const next = current === 0 ? 1 : 0
     const currentUrl = frameUrls.value[current]
@@ -177,7 +180,8 @@ async function renderPreview(
     }
 
     await nextTick()
-    const iframe = body.value!.iframes[next]!
+    const iframe = body.value?.iframes[next]
+    if (!iframe) return
     await new Promise<void>((resolve) => {
       iframe.addEventListener('load', () => resolve(), { once: true })
     })
