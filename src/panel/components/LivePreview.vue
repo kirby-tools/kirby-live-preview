@@ -79,7 +79,7 @@ const iframes: (HTMLIFrameElement | null)[] = [];
 
 let throttledRenderPreview: typeof renderPreview | undefined;
 let lastRenderedContent: string | undefined;
-const eventsController = new AbortController();
+const unmountController = new AbortController();
 // #endregion
 
 const { contentChanges } = useContent();
@@ -177,7 +177,7 @@ const containerHeight = computed(
   }
 
   window.addEventListener("message", handleMessage, {
-    signal: eventsController.signal,
+    signal: unmountController.signal,
   });
 
   if (updateStrategy.value === "blur") {
@@ -188,7 +188,7 @@ const containerHeight = computed(
           throttledRenderPreview?.(contentChanges.value);
         }
       },
-      { capture: true, signal: eventsController.signal },
+      { capture: true, signal: unmountController.signal },
     );
   }
 })();
@@ -199,7 +199,7 @@ panel.events.on("page.changeTitle", renderUnsavedContent);
 panel.events.on("file.sort", renderUnsavedContent);
 
 onBeforeUnmount(() => {
-  eventsController.abort();
+  unmountController.abort();
 
   panel.events.off("page.changeTitle", renderUnsavedContent);
   panel.events.off("file.sort", renderUnsavedContent);
@@ -261,6 +261,9 @@ async function renderPreview(
   content: Record<string, unknown>,
   { persistScrollPosition = true }: RenderOptions = {},
 ) {
+  // A render that waited for the one before may start after the unmount.
+  if (unmountController.signal.aborted) return;
+
   isRendering.value = true;
 
   try {
@@ -273,6 +276,8 @@ async function renderPreview(
         parent: props.parent,
       },
     );
+
+    if (unmountController.signal.aborted) return;
 
     const current = activeFrameIndex.value;
     const next = current === 0 ? 1 : 0;
@@ -289,7 +294,8 @@ async function renderPreview(
     }
 
     await nextTick();
-    const iframe = iframes[next]!;
+    const iframe = iframes[next];
+    if (!iframe) return;
     await new Promise<void>((resolve) => {
       iframe.addEventListener("load", () => resolve(), { once: true });
     });
