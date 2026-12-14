@@ -79,6 +79,7 @@ const iframes: (HTMLIFrameElement | null)[] = [];
 let throttledRenderPreview: typeof renderPreview | undefined;
 let lastRenderedContent: string | undefined;
 let topbarObserver: IntersectionObserver | undefined;
+let resizeObserver: ResizeObserver | undefined;
 const unmountController = new AbortController();
 // #endregion
 
@@ -167,7 +168,6 @@ const containerHeight = computed(
         if (entry.isIntersecting) {
           topbarHeight.value = (entry.target as HTMLElement).offsetHeight;
         }
-        updatePreviewStyles();
       },
       {
         threshold: [0],
@@ -177,6 +177,9 @@ const containerHeight = computed(
 
     topbarObserver.observe(topbar);
   }
+
+  resizeObserver = new ResizeObserver(() => updatePreviewStyles());
+  resizeObserver.observe(container.value!);
 
   window.addEventListener("message", handleMessage, {
     signal: unmountController.signal,
@@ -205,6 +208,7 @@ panel.events.on("model.update", renderUnsavedContent);
 onBeforeUnmount(() => {
   unmountController.abort();
   topbarObserver?.disconnect();
+  resizeObserver?.disconnect();
 
   panel.events.off("page.changeTitle", renderUnsavedContent);
   panel.events.off("site.changeTitle", renderUnsavedContent);
