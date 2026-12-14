@@ -157,6 +157,9 @@ async function renderPreview(
   content: Record<string, unknown>,
   { persistScrollPosition = true }: RenderOptions = {},
 ) {
+  // A render that waited for the one before may start after the unmount.
+  if (unmountController.signal.aborted) return
+
   isRendering.value = true
 
   try {
