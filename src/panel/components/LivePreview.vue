@@ -196,13 +196,17 @@ const containerHeight = computed(
 // Keep these synchronous – an unmount before the async setup resolves would
 // run `off` first, which mitt silently ignores.
 panel.events.on("page.changeTitle", renderUnsavedContent);
+panel.events.on("site.changeTitle", renderUnsavedContent);
 panel.events.on("file.sort", renderUnsavedContent);
+panel.events.on("model.update", renderUnsavedContent);
 
 onBeforeUnmount(() => {
   unmountController.abort();
 
   panel.events.off("page.changeTitle", renderUnsavedContent);
+  panel.events.off("site.changeTitle", renderUnsavedContent);
   panel.events.off("file.sort", renderUnsavedContent);
+  panel.events.off("model.update", renderUnsavedContent);
 
   for (const url of frameUrls.value) {
     if (url) URL.revokeObjectURL(url);
