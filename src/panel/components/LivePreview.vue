@@ -18,8 +18,8 @@ import {
 } from "kirbyuse";
 import { section } from "kirbyuse/props";
 import throttle from "throttleit";
-import { joinURL, withLeadingSlash } from "ufo";
-import { useLocale, usePluginContext } from "../composables";
+import { joinURL } from "ufo";
+import { usePluginContext } from "../composables";
 import { coalesce } from "../utils/coalesce";
 
 const propsDefinition = {
@@ -39,7 +39,6 @@ const panel = usePanel();
 const api = useApi();
 const helpers = useHelpers();
 const { t } = useI18n();
-const { getNonLocalizedPath } = useLocale();
 
 interface RenderOptions {
   persistScrollPosition?: boolean;
@@ -351,33 +350,53 @@ async function handleMessage({ data, source }: MessageEvent) {
   }
 
   if (data.type === "link") {
-    const url = new URL(data.href);
-
-    if (helpers.url.hasDangerousScheme(data.href)) {
+    if (!URL.canParse(data.href) || helpers.url.hasDangerousScheme(data.href)) {
       return;
     }
 
-    if (url.origin !== window.location.origin) {
+    const url = new URL(data.href);
+    const site = new URL(panel.urls.site, window.location.origin);
+    const basePath = site.pathname.replace(/\/$/, "");
+
+    if (
+      url.origin !== site.origin ||
+      !`${url.pathname}/`.startsWith(`${basePath}/`)
+    ) {
       window.open(data.href, "_blank", "noopener");
       return;
     }
 
+    const sitePath = url.pathname.slice(basePath.length) || "/";
+
     if (
-      ["assets", "media"].some((path) => url.pathname.startsWith(`/${path}/`))
+      ["assets", "media"].some((folder) => sitePath.startsWith(`/${folder}/`))
     ) {
       return;
     }
 
+    // A fragment link loads the page, as saved, inside the preview instead of navigating the Panel.
+    if (url.hash) {
+      (source as Window).location.href = data.href;
+      return;
+    }
+
     // Strip Kirby path parameters, like the `tag:sky` in `notes/tag:sky`.
-    const parts = getNonLocalizedPath(url)
+    const parts = sitePath
       .split("/")
       .filter((part) => part && !part.includes(":"));
-    const path = parts.length > 0 ? joinURL("pages", parts.join("+")) : "site";
+    const locales = panel.languages.map((language) => language.code);
+
+    if (parts[0] && locales.includes(parts[0])) {
+      parts.shift();
+    }
+
+    const path =
+      parts.length > 0 ? joinURL("/pages", parts.join("+")) : "/site";
 
     // Custom implementation of `panel.open` to avoid error notifications.
     try {
       panel.isLoading = true;
-      const state = await panel.get(withLeadingSlash(path));
+      const state = await panel.get(path);
       panel.set(state);
     } catch (error) {
       console.error(error);
