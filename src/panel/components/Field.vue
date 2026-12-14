@@ -165,7 +165,6 @@ async function renderPreview(
       { content },
     )
 
-    // Unmounted in the meantime, so no frame is left to show the render.
     if (unmountController.signal.aborted) return
 
     const current = activeFrameIndex.value
