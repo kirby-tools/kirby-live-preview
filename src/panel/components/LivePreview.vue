@@ -65,18 +65,17 @@ const help = ref<string | null>();
 
 // #region Runtime state
 const isRendering = ref(false);
-const showTransitionIframe = ref(false);
 const hasError = ref(false);
-const blobUrl = ref<string>();
-const transitionBlobUrl = ref<string>();
+// The visible frame stays until the hidden one has loaded the next render.
+const frameUrls = ref<(string | undefined)[]>([undefined, undefined]);
+const activeFrameIndex = ref(0);
 const devicePreview = ref<DevicePreset>();
 const isInsetDevicePreview = ref(false);
 const previewIframeStyles = ref<Record<string, string | number>>({});
 const licenseStatus = ref<LicenseStatus>();
 
 const container = ref<HTMLElement>();
-const iframe = ref<HTMLIFrameElement>();
-const transitionIframe = ref<HTMLIFrameElement>();
+const iframes: (HTMLIFrameElement | null)[] = [];
 
 let throttledRenderPreview: typeof renderPreview | undefined;
 let lastRenderedContent: string | undefined;
@@ -103,6 +102,8 @@ watch(
     renderUnsavedContent();
   },
 );
+
+const activeFrameUrl = computed(() => frameUrls.value[activeFrameIndex.value]);
 
 const isTopbarVisible = ref(true);
 const topbarHeight = ref(32);
@@ -203,8 +204,8 @@ onBeforeUnmount(() => {
   panel.events.off("page.changeTitle", renderUnsavedContent);
   panel.events.off("file.sort", renderUnsavedContent);
 
-  if (blobUrl.value) {
-    URL.revokeObjectURL(blobUrl.value);
+  for (const url of frameUrls.value) {
+    if (url) URL.revokeObjectURL(url);
   }
 });
 
@@ -213,9 +214,13 @@ function renderUnsavedContent(options?: RenderOptions) {
 }
 
 function openPreviewInTab() {
-  if (!blobUrl.value) return;
-  const url = new URL(blobUrl.value);
-  window.open(url, "_blank");
+  if (!activeFrameUrl.value) return;
+  window.open(new URL(activeFrameUrl.value), "_blank");
+}
+
+function setFrameUrl(index: number, url: string | undefined) {
+  // Vue 2 doesn't track an assignment to an array index.
+  frameUrls.value.splice(index, 1, url);
 }
 
 function setDevicePreview(device: DevicePreset) {
@@ -258,15 +263,6 @@ async function renderPreview(
 ) {
   isRendering.value = true;
 
-  let scrollPosition = 0;
-
-  if (iframe.value) {
-    scrollPosition = iframe.value.contentWindow?.scrollY ?? 0;
-    transitionIframe.value?.contentWindow?.scrollTo(0, scrollPosition);
-  }
-
-  showTransitionIframe.value = true;
-
   try {
     const { data: html } = await api.post<{ data: string }>(
       "__live-preview__/render",
@@ -278,37 +274,45 @@ async function renderPreview(
       },
     );
 
-    const lastBlobUrl = blobUrl.value;
-    const blob = new Blob([html], { type: "text/html" });
-    blobUrl.value = URL.createObjectURL(blob);
+    const current = activeFrameIndex.value;
+    const next = current === 0 ? 1 : 0;
+    const currentUrl = frameUrls.value[current];
+    // Left behind by a render that failed before its frame was shown.
+    const abandonedUrl = frameUrls.value[next];
+    setFrameUrl(
+      next,
+      URL.createObjectURL(new Blob([html], { type: "text/html" })),
+    );
 
-    // Wait for the iframe to render.
+    if (abandonedUrl) {
+      URL.revokeObjectURL(abandonedUrl);
+    }
+
     await nextTick();
+    const iframe = iframes[next]!;
     await new Promise<void>((resolve) => {
-      iframe.value!.addEventListener(
-        "load",
-        () => {
-          if (scrollPosition && persistScrollPosition) {
-            iframe.value!.contentWindow?.scrollTo(0, scrollPosition);
-          }
-          resolve();
-        },
-        { once: true },
-      );
+      iframe.addEventListener("load", () => resolve(), { once: true });
     });
 
-    showTransitionIframe.value = false;
+    const scrollPosition = iframes[current]?.contentWindow?.scrollY;
+
+    if (scrollPosition && persistScrollPosition) {
+      iframe.contentWindow?.scrollTo(0, scrollPosition);
+    }
+
+    activeFrameIndex.value = next;
     hasError.value = false;
-    transitionBlobUrl.value = blobUrl.value;
     lastRenderedContent = JSON.stringify(content);
 
-    if (lastBlobUrl) {
-      URL.revokeObjectURL(lastBlobUrl);
+    // Without a source, the previous frame leaves the DOM along with its document.
+    setFrameUrl(current, undefined);
+
+    if (currentUrl) {
+      URL.revokeObjectURL(currentUrl);
     }
   } catch (error) {
     console.error(error);
     hasError.value = true;
-    showTransitionIframe.value = false;
   } finally {
     isRendering.value = false;
   }
@@ -316,10 +320,7 @@ async function renderPreview(
 
 async function handleMessage({ data, source }: MessageEvent) {
   // Only the preview frames may save or navigate the Panel
-  if (
-    source !== iframe.value?.contentWindow &&
-    source !== transitionIframe.value?.contentWindow
-  ) {
+  if (!source || !iframes.some((iframe) => iframe?.contentWindow === source)) {
     return;
   }
 
@@ -408,7 +409,7 @@ function uppercaseFirst(string: string) {
         size="xs"
         icon="open"
         :title="panel.t('open')"
-        :disabled="!blobUrl"
+        :disabled="!activeFrameUrl"
         @click="openPreviewInTab()"
       />
       <k-button
@@ -425,11 +426,11 @@ function uppercaseFirst(string: string) {
       class="klp-grid klp-min-h-[55dvh] klp-rounded-[var(--input-rounded)]"
       :class="[
         isRendering && 'klp-pointer-events-none',
-        transitionBlobUrl &&
+        activeFrameUrl &&
           !hasError &&
           !isInsetDevicePreview &&
           'klp-[box-shadow:var(--shadow-md)]',
-        (!transitionBlobUrl || hasError) &&
+        (!activeFrameUrl || hasError) &&
           'klp-border klp-border-dashed klp-border-[var(--preview-color-border)]',
         // Allow for the overflow shadow of an inset device preview.
         devicePreview && 'klp-relative klp-overflow-visible',
@@ -444,53 +445,33 @@ function uppercaseFirst(string: string) {
       }"
       data-theme="passive"
     >
-      <iframe
-        v-if="transitionBlobUrl"
-        ref="transitionIframe"
-        :src="transitionBlobUrl"
-        class="klp-rounded-[var(--input-rounded)] klp-bg-[var(--input-color-back)]"
-        :class="[
-          hasError && 'klp-pointer-events-none klp-opacity-0',
-          showTransitionIframe &&
-            !hasError &&
-            isInsetDevicePreview &&
-            'klp-[box-shadow:var(--shadow-md)]',
-        ]"
-        :style="{
-          gridArea: '1 / 1 / 2 / 2',
-          ...(devicePreview
-            ? previewIframeStyles
-            : {
-                width: '100%',
-                height: '100%',
-                transform: 'none',
-              }),
-        }"
-      />
-      <iframe
-        v-if="blobUrl"
-        ref="iframe"
-        :src="blobUrl"
-        class="klp-rounded-[var(--input-rounded)] klp-bg-[var(--input-color-back)]"
-        :class="[
-          (showTransitionIframe || hasError) &&
-            'klp-pointer-events-none klp-opacity-0',
-          !showTransitionIframe &&
-            !hasError &&
-            isInsetDevicePreview &&
-            'klp-[box-shadow:var(--shadow-md)]',
-        ]"
-        :style="{
-          gridArea: '1 / 1 / 2 / 2',
-          ...(devicePreview
-            ? previewIframeStyles
-            : {
-                width: '100%',
-                height: '100%',
-                transform: 'none',
-              }),
-        }"
-      />
+      <template v-for="(src, index) in frameUrls">
+        <iframe
+          v-if="src"
+          :key="index"
+          :ref="(element) => (iframes[index] = element)"
+          :src="src"
+          class="klp-rounded-[var(--input-rounded)] klp-bg-[var(--input-color-back)]"
+          :class="[
+            (index !== activeFrameIndex || hasError) &&
+              'klp-pointer-events-none klp-opacity-0',
+            index === activeFrameIndex &&
+              !hasError &&
+              isInsetDevicePreview &&
+              'klp-[box-shadow:var(--shadow-md)]',
+          ]"
+          :style="{
+            gridArea: '1 / 1 / 2 / 2',
+            ...(devicePreview
+              ? previewIframeStyles
+              : {
+                  width: '100%',
+                  height: '100%',
+                  transform: 'none',
+                }),
+          }"
+        />
+      </template>
       <div
         v-if="hasError"
         class="klp-flex klp-items-center klp-justify-center"
