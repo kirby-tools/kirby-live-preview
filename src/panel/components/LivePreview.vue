@@ -78,6 +78,7 @@ const iframes: (HTMLIFrameElement | null)[] = [];
 
 let throttledRenderPreview: typeof renderPreview | undefined;
 let lastRenderedContent: string | undefined;
+let topbarObserver: IntersectionObserver | undefined;
 const unmountController = new AbortController();
 // #endregion
 
@@ -149,6 +150,9 @@ const containerHeight = computed(
   // Equals the `mounted` lifecycle hook.
   await nextTick();
 
+  // An unmount during the load has already run the cleanup.
+  if (unmountController.signal.aborted) return;
+
   const topbar = document.querySelector<HTMLElement>(".k-topbar");
   const header = document.querySelector<HTMLElement>(".k-header");
 
@@ -156,7 +160,7 @@ const containerHeight = computed(
     topbarHeight.value = topbar.offsetHeight;
     headerHeight.value = header.offsetHeight;
 
-    const observer = new IntersectionObserver(
+    topbarObserver = new IntersectionObserver(
       ([entry]) => {
         if (!entry) return;
         isTopbarVisible.value = entry.isIntersecting;
@@ -171,8 +175,7 @@ const containerHeight = computed(
       },
     );
 
-    observer.observe(topbar);
-    onBeforeUnmount(observer.disconnect);
+    topbarObserver.observe(topbar);
   }
 
   window.addEventListener("message", handleMessage, {
@@ -201,6 +204,7 @@ panel.events.on("model.update", renderUnsavedContent);
 
 onBeforeUnmount(() => {
   unmountController.abort();
+  topbarObserver?.disconnect();
 
   panel.events.off("page.changeTitle", renderUnsavedContent);
   panel.events.off("site.changeTitle", renderUnsavedContent);
