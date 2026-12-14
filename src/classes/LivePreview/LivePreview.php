@@ -30,12 +30,9 @@ final class LivePreview
         string $parent
     ) {
         $kirby = App::instance();
-        $page = $id ? $kirby->page($id) : $kirby->site()->homePage();
+        // Unlike `$kirby->page()`, `Find::page()` throws for a page the user may not access.
+        $page = Find::page($id ?: $kirby->site()->homePageId());
         $plugin = $kirby->plugin('johannschopplich/live-preview');
-
-        if (!$page) {
-            throw new NotFoundException('Page not found');
-        }
 
         if (!$plugin) {
             throw new NotFoundException('Plugin assets not found');
