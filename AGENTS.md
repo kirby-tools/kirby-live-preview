@@ -10,8 +10,8 @@ composer csfix            # lives in tools/phpcs/vendor/bin/, not vendor/bin/
 pnpm test --run
 pnpm run test:types
 pnpm run lint
-pnpm run build            # after a change in src/panel/; index.js and index.css are committed
-pnpm run build:assets     # after a change in src/assets/iframe/; assets/iframe.js is committed
+pnpm run build            # only the release commits index.js and index.css
+pnpm run build:assets     # only the release commits assets/iframe.js
 ```
 
 ## Conventions
