@@ -121,7 +121,7 @@ final class LivePreview
     /**
      * Applies the preview-specific modifications to the rendered HTML.
      */
-    private function processHtml(string $html, bool $interactable): string
+    private function processHtml(string $html, bool $isInteractable): string
     {
         $dom = new Dom($html);
         $head = $dom->query('/html/head')[0];
@@ -145,7 +145,7 @@ final class LivePreview
             $head->insertBefore($base, $head->firstChild);
         }
 
-        if (!$interactable) {
+        if (!$isInteractable) {
             $style = $dom->document()->createElement('style', '* { pointer-events: none !important; }');
             $head->appendChild($style);
         }

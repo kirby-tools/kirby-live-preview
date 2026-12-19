@@ -170,38 +170,38 @@ async function renderPreview(
 
     if (unmountController.signal.aborted) return
 
-    const current = activeFrameIndex.value
-    const next = current === 0 ? 1 : 0
-    const currentUrl = frameUrls.value[current]
+    const currentIndex = activeFrameIndex.value
+    const nextIndex = currentIndex === 0 ? 1 : 0
+    const currentUrl = frameUrls.value[currentIndex]
     // Left behind by a render that failed before its frame was shown.
-    const abandonedUrl = frameUrls.value[next]
-    frameUrls.value[next] = URL.createObjectURL(new Blob([html], { type: 'text/html' }))
+    const abandonedUrl = frameUrls.value[nextIndex]
+    frameUrls.value[nextIndex] = URL.createObjectURL(new Blob([html], { type: 'text/html' }))
 
     if (abandonedUrl) {
       URL.revokeObjectURL(abandonedUrl)
     }
 
     await nextTick()
-    const iframe = body.value?.iframes[next]
+    const iframe = body.value?.iframes[nextIndex]
     if (!iframe) return
     await new Promise<void>((resolve) => {
       iframe.addEventListener('load', () => resolve(), { once: true })
     })
 
     const scrollPosition = persistScrollPosition
-      ? readScrollPosition(body.value?.iframes[current])
+      ? readScrollPosition(body.value?.iframes[currentIndex])
       : undefined
 
     if (scrollPosition) {
       iframe.contentWindow?.scrollTo(0, scrollPosition)
     }
 
-    activeFrameIndex.value = next
+    activeFrameIndex.value = nextIndex
     hasError.value = false
     lastRenderedContent = JSON.stringify(content)
 
     // Without a source, the previous frame leaves the DOM along with its document.
-    frameUrls.value[current] = undefined
+    frameUrls.value[currentIndex] = undefined
 
     if (currentUrl) {
       URL.revokeObjectURL(currentUrl)
